@@ -1,0 +1,95 @@
+# The configuration of `cargo about`, which generates THIRD-PARTY-LICENSES.md
+# from Cargo.lock (the command is in AGENTS.md). The binary statically links
+# every crate in its dependency graph, so their notices ship with the
+# releases.
+
+# The licences the shipped crates are used under, in priority order: a crate
+# offering a choice (`MIT OR Apache-2.0`) is taken under the first of these
+# that satisfies it. This is exactly the set found in the dependency graph;
+# a new dependency under any other licence makes the generation fail, which
+# is the point: it is a decision to take, not something to slip through.
+# `BSD-2-Clause` is Oniguruma's (see onig_sys below), `Unicode-3.0` the
+# Unicode tables of unicode-ident.
+accepted = ["MIT", "Apache-2.0", "BSD-2-Clause", "Unicode-3.0"]
+
+# The release targets (.github/workflows/release.yml), the WebAssembly
+# module's included; a crate that only builds elsewhere (redox, …) is left
+# out.
+targets = [
+    "x86_64-unknown-linux-gnu",
+    "x86_64-unknown-linux-musl",
+    "aarch64-unknown-linux-gnu",
+    "aarch64-unknown-linux-musl",
+    "x86_64-pc-windows-msvc",
+    "x86_64-apple-darwin",
+    "aarch64-apple-darwin",
+    "wasm32-wasip1",
+]
+
+# Build scripts and their dependencies run at build time (build.rs compiles
+# the syntaxes with syntect's YAML loader), and dev dependencies only in the
+# tests: no code of theirs is in the binary.
+ignore-build-dependencies = true
+ignore-dev-dependencies = true
+
+# Clarifications: where a crate's licence text is not found in the crate
+# directory, or the crate holds more than its manifest says, the files to
+# use, pinned by their checksums. When a text changes the tool only warns
+# and scans the crate as if the entry were not there; CI fails on that
+# warning, and the checksum is updated with the text.
+
+# This crate is the root LICENSE. It is not third party: about.hbs leaves it
+# out, and LICENSE ships on its own.
+
+[cfhighlight.clarify]
+license = "MIT"
+
+[[cfhighlight.clarify.files]]
+path = "LICENSE"
+checksum = "ffb8b75325254f521640d4ad22470356237894f476ec98fe523c202b9c15ca9d"
+
+# onig_sys is MIT, and it compiles the Oniguruma C library it bundles
+# (oniguruma/, BSD-2-Clause) into the binary: both notices ship.
+
+[onig_sys.clarify]
+license = "MIT AND BSD-2-Clause"
+
+[[onig_sys.clarify.files]]
+path = "LICENSE.md"
+license = "MIT"
+checksum = "71f321038b088358004bee991635ac09e4c703bec467d3c30c06992c0595f189"
+
+[[onig_sys.clarify.files]]
+path = "oniguruma/COPYING"
+license = "BSD-2-Clause"
+checksum = "70ba5469ea0bab6e18a32d7009068f996503168d27be57747e08da34337ff26f"
+
+# syntect's repository holds the licences of its test data (themes and
+# syntaxes under testdata/), none of which is built into cfhighlight: its
+# own licence is LICENSE.txt.
+
+[syntect.clarify]
+license = "MIT"
+
+[[syntect.clarify.files]]
+path = "LICENSE.txt"
+checksum = "c695a20d7feb2463ecc9f0a966c88ed1581e364e1e22796e0ded020b571fa43b"
+
+# The windows crates name their licence files in lower case, which the
+# scan does not pick up.
+
+[windows-link.clarify]
+license = "MIT OR Apache-2.0"
+
+[[windows-link.clarify.files]]
+path = "license-mit"
+license = "MIT"
+checksum = "c2cfccb812fe482101a8f04597dfc5a9991a6b2748266c47ac91b6a5aae15383"
+
+[windows-sys.clarify]
+license = "MIT OR Apache-2.0"
+
+[[windows-sys.clarify.files]]
+path = "license-mit"
+license = "MIT"
+checksum = "c2cfccb812fe482101a8f04597dfc5a9991a6b2748266c47ac91b6a5aae15383"

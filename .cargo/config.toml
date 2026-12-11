@@ -1,0 +1,6 @@
+# The macOS releases run on 10.13 or newer (arm64: 11.0, its first release).
+# rustc and the cc crate, which builds Oniguruma's C code for onig_sys, both
+# read the deployment target from the environment, and both raise it to the
+# architecture's minimum, so one setting covers both macOS targets.
+[env]
+MACOSX_DEPLOYMENT_TARGET = "10.13"

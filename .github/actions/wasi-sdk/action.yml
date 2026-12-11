@@ -1,0 +1,21 @@
+# Installs wasi-sdk, the clang and WASI sysroot that compile Oniguruma's C
+# code for the WebAssembly module (wasm32-wasip1), and sets WASI_SDK_PATH,
+# where the cc crate finds them. One pinned release, checked against the
+# digest GitHub publishes for it; CI and the release workflow both use this.
+name: Install wasi-sdk
+description: Install a pinned wasi-sdk for x86_64 Linux and set WASI_SDK_PATH
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        VERSION: '34.0'
+        SHA256: b761e3a0721dbae9c09a0059e5fdb2bf917d1b4a8a7b430fb3b5aafb0984b2c4
+      run: |-
+        set -euo pipefail
+        name="wasi-sdk-$VERSION-x86_64-linux"
+        curl -fsSL -o "$RUNNER_TEMP/$name.tar.gz" \
+          "https://github.com/WebAssembly/wasi-sdk/releases/download/wasi-sdk-${VERSION%%.*}/$name.tar.gz"
+        echo "$SHA256  $RUNNER_TEMP/$name.tar.gz" | sha256sum -c -
+        tar -xzf "$RUNNER_TEMP/$name.tar.gz" -C "$RUNNER_TEMP"
+        echo "WASI_SDK_PATH=$RUNNER_TEMP/$name" >> "$GITHUB_ENV"

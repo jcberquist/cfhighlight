@@ -1,0 +1,80 @@
+/*
+ * Default stylesheet for cfhighlight's flat style.
+ *
+ * `cfhighlight --css` prints this file (with --prefix applied to the token
+ * classes) and `cfhighlight --page` embeds it. Rules are scoped to `.cfml`,
+ * the wrapper class emitted by `--pre`, which also sets the surface, base
+ * text color, and monospace font. Follows the reader's system color scheme
+ * (`prefers-color-scheme`), with >= 4.5:1 text contrast (WCAG AA) in both
+ * light and dark themes.
+ *
+ * Unmarked text (identifiers, punctuation, symbol operators) inherits the
+ * `.cfml` text color. Shared hues: `literal` and `number` (amber), `sql` and
+ * `attr` (teal), `tag` and `scope` (coral).
+ */
+
+.cfml {
+  color: #24292f;
+  background: #f8f9fb;
+  color-scheme: light;
+  border: 1px solid #e4e7ec;
+  border-radius: 6px;
+  padding: 1rem 1.25rem;
+  overflow-x: auto;
+  tab-size: 4;
+  line-height: 1.55;
+  font-family: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
+  font-size: 0.875rem;
+  font-variant-ligatures: none;
+}
+
+.cfml code {
+  font: inherit;
+  color: inherit;
+  background: transparent;
+}
+
+.cfml::selection,
+.cfml ::selection {
+  background: rgba(59, 130, 246, 0.22);
+}
+
+.cfml .cfml-comment { color: #636c76; font-style: italic; }
+.cfml .cfml-string { color: #1f6f3b; }
+.cfml .cfml-hash { color: #a6266c; }
+.cfml .cfml-keyword { color: #7c30b5; }
+.cfml .cfml-sql { color: #0d6a78; }
+.cfml .cfml-literal { color: #b24a09; }
+.cfml .cfml-number { color: #b24a09; }
+.cfml .cfml-function { color: #1d57b8; }
+.cfml .cfml-tag { color: #b82b3b; }
+.cfml .cfml-attr { color: #0d6a78; }
+.cfml .cfml-scope { color: #b82b3b; }
+.cfml .cfml-type { color: #8a5a00; }
+
+@media (prefers-color-scheme: dark) {
+  .cfml {
+    color: #e2e6ee;
+    background: #16181e;
+    color-scheme: dark;
+    border-color: #2a2f3a;
+  }
+
+  .cfml::selection,
+  .cfml ::selection {
+    background: rgba(124, 178, 248, 0.28);
+  }
+
+  .cfml .cfml-comment { color: #848d9a; }
+  .cfml .cfml-string { color: #84c68e; }
+  .cfml .cfml-hash { color: #ea88b7; }
+  .cfml .cfml-keyword { color: #c695f5; }
+  .cfml .cfml-sql { color: #68c4cf; }
+  .cfml .cfml-literal { color: #e59f64; }
+  .cfml .cfml-number { color: #e59f64; }
+  .cfml .cfml-function { color: #7cb2f8; }
+  .cfml .cfml-tag { color: #f0828a; }
+  .cfml .cfml-attr { color: #68c4cf; }
+  .cfml .cfml-scope { color: #f0828a; }
+  .cfml .cfml-type { color: #d4b464; }
+}

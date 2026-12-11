@@ -1,0 +1,306 @@
+name: release
+# A release is a tag: push `v<version>` (the version in Cargo.toml) at the
+# commit to release. It builds and publishes the binary for every platform,
+# and the WebAssembly module.
+# A manual run is a dry run by default: everything is checked and built, the
+# assets are uploaded as the run's artifacts, and no release is made. The
+# first release (v0.1.0) is bootstrapped the same way: push master, run this
+# workflow by hand as a dry run, then tag that commit and push the tag. The
+# linux_arm64 builds run on GitHub's ubuntu-24.04-arm hosted runners, which
+# are available to public repositories only.
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Build and upload the assets without creating a release
+        type: boolean
+        default: true
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  preflight:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.inspect.outputs.version }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Read the version
+        id: inspect
+        run: |-
+          set -euo pipefail
+          # The first `version = "…"` line of the manifest is [package]'s;
+          # the dependency tables write `version` inline after the crate's
+          # name, so they do not match.
+          version=$(sed -n 's/^\s*version\s*=\s*"\([^"]*\)".*$/\1/p' Cargo.toml | head -n 1)
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "cfhighlight $version at $GITHUB_SHA ($GITHUB_EVENT_NAME, $GITHUB_REF_NAME)" >> "$GITHUB_STEP_SUMMARY"
+          # A tag must name the version it releases.
+          if [ "$GITHUB_EVENT_NAME" = push ] && [ "$GITHUB_REF_NAME" != "v$version" ]; then
+            echo "::error::tag $GITHUB_REF_NAME does not match the package version $version"
+            exit 1
+          fi
+
+  # The whole CI (Linux fmt, clippy, tests and licence notices; macOS;
+  # Windows) passes at this commit before an asset is built.
+  ci:
+    uses: ./.github/workflows/ci.yml
+
+  # One job per platform; `dir` is where cargo puts the binary, `suffix`
+  # names the asset (`cfhighlight_<suffix>`).
+  build:
+    name: 'build: ${{ matrix.suffix }}'
+    runs-on: ${{ matrix.platform }}
+    needs:
+      - preflight
+      - ci
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: ubuntu-latest
+            dir: target/release
+            suffix: linux_x86_64
+          - platform: ubuntu-latest
+            dir: target/x86_64-unknown-linux-musl/release
+            suffix: linux_x86_64_musl
+            rust_target: x86_64-unknown-linux-musl
+            musl: true
+          - platform: ubuntu-24.04-arm
+            dir: target/release
+            suffix: linux_arm64
+          - platform: ubuntu-24.04-arm
+            dir: target/aarch64-unknown-linux-musl/release
+            suffix: linux_arm64_musl
+            rust_target: aarch64-unknown-linux-musl
+            musl: true
+          - platform: windows-latest
+            dir: target/release
+            suffix: windows_x86_64
+            ext: .exe
+          - platform: macos-latest
+            dir: target/release
+            suffix: macos_arm64
+          - platform: macos-latest
+            dir: target/x86_64-apple-darwin/release
+            suffix: macos_x86_64
+            rust_target: x86_64-apple-darwin
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Install Rust
+        run: rustup show active-toolchain || rustup toolchain install
+
+      - name: Add target ${{ matrix.rust_target }}
+        if: ${{ matrix.rust_target }}
+        run: rustup target add ${{ matrix.rust_target }}
+
+      # Oniguruma, syntect's regex engine, is C (onig_sys builds it with the
+      # cc crate), so a static musl binary needs a musl C compiler as well
+      # as the Rust target. musl-tools' musl-gcc targets the runner's own
+      # architecture, which is the build's on both musl jobs; the cc crate
+      # is pointed at it for each target by name.
+      - name: Install musl-gcc
+        if: ${{ matrix.musl }}
+        run: |-
+          sudo apt-get update
+          sudo apt-get install -y musl-tools
+          target=${{ matrix.rust_target }}
+          echo "CC_${target//-/_}=musl-gcc" >> "$GITHUB_ENV"
+
+      # .cargo/config.toml sets the macOS deployment target, for the Rust
+      # code and for Oniguruma's C code alike.
+      - name: Build cfhighlight
+        shell: bash
+        run: cargo build --locked --release ${{ matrix.rust_target && format('--target {0}', matrix.rust_target) || '' }}
+
+      # The x86_64 macOS binary is built on an arm64 runner and is not run.
+      - name: Version and a snippet
+        if: ${{ matrix.suffix != 'macos_x86_64' }}
+        shell: bash
+        run: |-
+          ${{ matrix.dir }}/cfhighlight${{ matrix.ext }} --version
+          echo 'x = "a";' | ${{ matrix.dir }}/cfhighlight${{ matrix.ext }}
+
+      # Rust links a musl binary as a static PIE, which `file` reports as
+      # "static-pie linked" (older versions of it as "statically linked").
+      # musl is linked in, so its notice is too (--licenses, src/main.rs).
+      - name: Static binary
+        if: ${{ matrix.musl }}
+        run: |-
+          file ${{ matrix.dir }}/cfhighlight
+          file ${{ matrix.dir }}/cfhighlight | grep -Eq 'statically linked|static-pie linked'
+          ${{ matrix.dir }}/cfhighlight --licenses | grep -qx '==== LICENSE-musl ===='
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.suffix }}
+          path: ${{ matrix.dir }}/cfhighlight${{ matrix.ext }}
+          if-no-files-found: error
+
+  # The WebAssembly module and its loader (README, "In the browser"). The
+  # module is built for wasm32-wasip1, Oniguruma's C code with wasi-sdk.
+  build-wasm:
+    runs-on: ubuntu-latest
+    needs:
+      - preflight
+      - ci
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Install Rust
+        run: |-
+          rustup show active-toolchain || rustup toolchain install
+          rustup target add wasm32-wasip1
+
+      - uses: ./.github/actions/wasi-sdk
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+
+      - name: Build the module
+        run: cargo rustc --lib --crate-type cdylib --release --target wasm32-wasip1 --locked
+
+      - name: Collect the module and its loader
+        run: |-
+          mkdir wasm
+          cp target/wasm32-wasip1/release/cfhighlight.wasm web/cfhighlight.mjs wasm/
+          ls -l wasm
+
+      - name: A snippet
+        run: |-
+          node --input-type=module -e '
+            import { readFile } from "node:fs/promises";
+            import { load } from "./wasm/cfhighlight.mjs";
+            const cfhighlight = await load(await readFile("wasm/cfhighlight.wasm"));
+            console.log(cfhighlight.highlight("x = \"a\";"));
+          '
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: wasm
+          path: wasm/*
+          if-no-files-found: error
+
+  macos-universal-binary:
+    runs-on: macos-latest
+    needs:
+      - preflight
+      - build
+    steps:
+      - name: Download artifacts
+        uses: actions/download-artifact@v8
+        with:
+          pattern: macos_*
+          path: artifacts
+
+      - name: Create the macOS universal binary
+        run: |-
+          set -euo pipefail
+          mkdir macos
+          lipo -create -output macos/cfhighlight_macos \
+            artifacts/macos_arm64/cfhighlight \
+            artifacts/macos_x86_64/cfhighlight
+          chmod +x macos/cfhighlight_macos
+          lipo -info macos/cfhighlight_macos
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: macos
+          path: macos/*
+          if-no-files-found: error
+
+  # Assembles the assets (six binaries; the WebAssembly module, its loader
+  # and the default stylesheet; and the six licence files: the project's,
+  # the two syntax packs', the generated notices of every crate in the
+  # binary, and those of the C libraries linked into the musl binaries and
+  # the WebAssembly module) on every run; a dry run uploads them as one
+  # artifact and stops, a tag run (or a manual run with dry_run off) creates
+  # the release from them.
+  release:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    needs:
+      - preflight
+      - build
+      - build-wasm
+      - macos-universal-binary
+    env:
+      VERSION: ${{ needs.preflight.outputs.version }}
+      PUBLISH: ${{ github.event_name == 'push' || inputs.dry_run == false }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+        with:
+          # Every tag, to check where `v<version>` points.
+          fetch-depth: 0
+
+      - name: Download artifacts
+        uses: actions/download-artifact@v8
+        with:
+          path: artifacts
+
+      - name: Assemble the assets
+        run: |-
+          set -euo pipefail
+          mkdir assets
+          for suffix in linux_x86_64 linux_x86_64_musl linux_arm64 linux_arm64_musl; do
+            mv "artifacts/$suffix/cfhighlight" "assets/cfhighlight_$suffix"
+          done
+          mv artifacts/windows_x86_64/cfhighlight.exe assets/cfhighlight_windows_x86_64.exe
+          mv artifacts/macos/cfhighlight_macos assets/cfhighlight_macos
+          mv artifacts/wasm/cfhighlight.wasm artifacts/wasm/cfhighlight.mjs assets/
+          cp cfhighlight.css assets/cfhighlight.css
+          cp LICENSE assets/LICENSE
+          cp syntaxes/LICENSE-CFML assets/LICENSE-CFML
+          cp syntaxes/LICENSE-Packages assets/LICENSE-Packages
+          cp THIRD-PARTY-LICENSES.md assets/THIRD-PARTY-LICENSES.md
+          cp licenses/LICENSE-musl assets/LICENSE-musl
+          cp licenses/LICENSE-wasi-libc assets/LICENSE-wasi-libc
+          ls -l assets
+
+      - name: Upload the assets (dry run)
+        if: ${{ env.PUBLISH != 'true' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: release-assets-v${{ env.VERSION }}
+          path: assets/*
+          if-no-files-found: error
+
+      - name: Create release
+        if: ${{ env.PUBLISH == 'true' }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |-
+          set -euo pipefail
+          tag="v$VERSION"
+          # The tag must exist and name the commit these assets were built
+          # from; a release that already exists is never replaced.
+          tagged=$(git rev-parse --verify --quiet "refs/tags/$tag^{commit}" || true)
+          if [ "$tagged" != "$GITHUB_SHA" ]; then
+            echo "::error::tag $tag is at '${tagged:-nothing}', the assets were built from $GITHUB_SHA"
+            exit 1
+          fi
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            echo "::error::release $tag already exists"
+            exit 1
+          fi
+          gh release create "$tag" \
+            --repo "$GITHUB_REPOSITORY" \
+            --title "$tag" \
+            --target "$GITHUB_SHA" \
+            --verify-tag \
+            --notes "cfhighlight $VERSION: see CHANGELOG.md." \
+            assets/*

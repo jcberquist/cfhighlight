@@ -1,0 +1,26 @@
+# Local tooling. CI and a plain `cargo` use rust-toolchain.toml (stable).
+[tools]
+rust = "1.99.1"
+
+[tasks.licenses]
+description = "Regenerate THIRD-PARTY-LICENSES.md from Cargo.lock (needs cargo-about 0.9.2)"
+run = "cargo about generate --locked --fail -o THIRD-PARTY-LICENSES.md about.hbs"
+
+[tasks.check]
+description = "The gate: format, clippy, tests and the third-party licence notices"
+run = [
+    "cargo fmt --all --check",
+    "cargo clippy --all-targets --locked -- -D warnings",
+    "cargo test --locked",
+    "cargo about generate --locked --fail -o THIRD-PARTY-LICENSES.md about.hbs",
+    "git diff --exit-code -- THIRD-PARTY-LICENSES.md",
+]
+
+[tasks.wasm]
+description = "Build the WebAssembly module and test it against the command line (needs wasi-sdk in WASI_SDK_PATH and Node 20+)"
+run = [
+    "cargo clippy --lib --target wasm32-wasip1 --locked -- -D warnings",
+    "cargo rustc --lib --crate-type cdylib --release --target wasm32-wasip1 --locked",
+    "cargo build --locked",
+    "node --test web/",
+]
