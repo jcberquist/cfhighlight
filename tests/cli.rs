@@ -1,7 +1,7 @@
 //! Integration tests for CLI flags, stdin highlighting, `--css`, `--page`,
 //! and `--json`.
 
-use std::io::Write;
+use std::io::{ErrorKind, Write};
 use std::process::{Command, Stdio};
 
 use cfhighlight::CLASSES;
@@ -14,12 +14,13 @@ fn cfhighlight(args: &[&str], stdin: &str) -> (bool, String) {
         .stderr(Stdio::piped())
         .spawn()
         .expect("run cfhighlight");
-    child
-        .stdin
-        .take()
-        .unwrap()
-        .write_all(stdin.as_bytes())
-        .unwrap();
+    // A run whose arguments are refused exits without reading stdin, and if
+    // it has exited before this write the pipe is closed: the write then
+    // fails with BrokenPipe, which is not an error of the run. Its exit
+    // status and output, below, are what the tests check.
+    if let Err(e) = child.stdin.take().unwrap().write_all(stdin.as_bytes()) {
+        assert_eq!(e.kind(), ErrorKind::BrokenPipe, "write to stdin: {e}");
+    }
     let out = child.wait_with_output().unwrap();
     (out.status.success(), String::from_utf8(out.stdout).unwrap())
 }
