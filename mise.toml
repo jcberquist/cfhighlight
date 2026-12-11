@@ -22,5 +22,5 @@ run = [
     "cargo clippy --lib --target wasm32-wasip1 --locked -- -D warnings",
     "cargo rustc --lib --crate-type cdylib --release --target wasm32-wasip1 --locked",
     "cargo build --locked",
-    "node --test web/",
+    "node --test web/test.mjs",
 ]

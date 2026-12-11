@@ -1,6 +1,6 @@
 // Verifies that the WebAssembly build produces output identical to the CLI
-// (`node --test web/`). Expects both artifacts to be built; override paths
-// with CFHIGHLIGHT_WASM and CFHIGHLIGHT_BIN.
+// (`node --test web/test.mjs`). Expects both artifacts to be built; override
+// paths with CFHIGHLIGHT_WASM and CFHIGHLIGHT_BIN.
 
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";

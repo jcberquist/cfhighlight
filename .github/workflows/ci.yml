@@ -63,7 +63,7 @@ jobs:
       - name: Build the command line
         run: cargo build --locked
       - name: Test
-        run: node --test web/
+        run: node --test web/test.mjs
 
   # Oniguruma (syntect's regex engine) is C, built by the cc crate with the
   # platform's compiler: Xcode's clang here, MSVC on Windows.

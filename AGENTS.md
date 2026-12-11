@@ -22,8 +22,8 @@ behaviour is a change in the README and, for a user-visible one, in
   compiled for wasm targets only; the module is the library built as a
   cdylib for `wasm32-wasip1` (`cargo rustc --lib --crate-type cdylib`, no
   second crate). `web/cfhighlight.mjs` loads it in a browser or Node and
-  supplies its WASI imports; `web/test.mjs` (`node --test web/`) checks it
-  against the binary's output.
+  supplies its WASI imports; `web/test.mjs` (`node --test web/test.mjs`)
+  checks it against the binary's output.
 
 ## The gate
 

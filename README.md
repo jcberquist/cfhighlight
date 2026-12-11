@@ -333,7 +333,7 @@ cargo rustc --lib --crate-type cdylib --release --target wasm32-wasip1 --locked
 To verify the module's output against the CLI (requires Node 20+):
 
 ```bash
-cargo build --locked && node --test web/
+cargo build --locked && node --test web/test.mjs
 ```
 
 ## License
